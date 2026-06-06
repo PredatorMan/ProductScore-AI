@@ -23,6 +23,7 @@ import {
   formatMessageForAPI,
   isValidMessage,
 } from './utils';
+import { authHeader } from './auth';
 import axios from 'axios';
 import { MESSAGE_ROLES } from '../constants/playground.constants';
 
@@ -31,6 +32,7 @@ export let API = axios.create({
     ? import.meta.env.VITE_REACT_APP_SERVER_URL
     : '',
   headers: {
+    ...authHeader(),
     'New-API-User': getUserIdFromLocalStorage(),
     'Cache-Control': 'no-store',
   },
@@ -86,6 +88,7 @@ export function updateAPI() {
       ? import.meta.env.VITE_REACT_APP_SERVER_URL
       : '',
     headers: {
+      ...authHeader(),
       'New-API-User': getUserIdFromLocalStorage(),
       'Cache-Control': 'no-store',
     },

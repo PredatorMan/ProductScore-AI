@@ -45,6 +45,10 @@ import ModelPage from './pages/Model';
 import ModelDeploymentPage from './pages/ModelDeployment';
 import Playground from './pages/Playground';
 import Subscription from './pages/Subscription';
+import ProductScore from './pages/ProductScore';
+import ProductScoreChat from './pages/ProductScore/Chat';
+import ProductScoreInfo from './pages/ProductScore/Info';
+import ProductScoreReport from './pages/ProductScore/Report';
 import OAuth2Callback from './components/auth/OAuth2Callback';
 import PersonalSetting from './components/settings/PersonalSetting';
 import Setup from './pages/Setup';
@@ -152,6 +156,38 @@ function App() {
           element={
             <PrivateRoute>
               <Playground />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path='/console/product-score/:id/info'
+          element={
+            <PrivateRoute>
+              <ProductScoreInfo />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path='/console/product-score/:id/report'
+          element={
+            <PrivateRoute>
+              <ProductScoreReport />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path='/console/product-score/:id/chat'
+          element={
+            <PrivateRoute>
+              <ProductScoreChat />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path='/console/product-score'
+          element={
+            <PrivateRoute>
+              <ProductScore />
             </PrivateRoute>
           }
         />

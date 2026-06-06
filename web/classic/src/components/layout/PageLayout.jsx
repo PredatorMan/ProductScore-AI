@@ -59,10 +59,16 @@ const PageLayout = () => {
     '/console/midjourney',
     '/console/task',
     '/console/models',
+    '/console/product-score',
     '/pricing',
   ];
 
-  const shouldHideFooter = cardProPages.includes(location.pathname);
+  const isProductScoreRoute = location.pathname.startsWith(
+    '/console/product-score',
+  );
+
+  const shouldHideFooter =
+    cardProPages.includes(location.pathname) || isProductScoreRoute;
 
   const shouldInnerPadding =
     location.pathname.includes('/console') &&

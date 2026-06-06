@@ -48,6 +48,7 @@ const routerMap = {
   models: '/console/models',
   deployment: '/console/deployment',
   playground: '/console/playground',
+  product_score: '/console/product-score',
   personal: '/console/personal',
 };
 
@@ -83,6 +84,11 @@ const SiderBar = ({ onNavigate = () => {} }) => {
         text: t('令牌管理'),
         itemKey: 'token',
         to: '/token',
+      },
+      {
+        text: t('产品评分'),
+        itemKey: 'product_score',
+        to: '/product-score',
       },
       {
         text: t('使用日志'),
@@ -290,6 +296,10 @@ const SiderBar = ({ onNavigate = () => {} }) => {
       } else {
         matchingKey = 'chat';
       }
+    }
+
+    if (!matchingKey && currentPath.startsWith('/console/product-score')) {
+      matchingKey = 'product_score';
     }
 
     // 如果找到匹配的键，更新选中的键

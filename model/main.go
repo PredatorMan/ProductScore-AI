@@ -254,6 +254,9 @@ func migrateDB() error {
 	if err := migrateTokenModelLimitsToText(); err != nil {
 		return err
 	}
+	if err := migrateProductScoreSQLiteDecimalTables(); err != nil {
+		return err
+	}
 
 	err := DB.AutoMigrate(
 		&Channel{},
@@ -281,6 +284,11 @@ func migrateDB() error {
 		&CustomOAuthProvider{},
 		&UserOAuthBinding{},
 		&PerfMetric{},
+		&ProductScoreProduct{},
+		&ProductScoreInput{},
+		&ProductScoreDimension{},
+		&ProductScoreReport{},
+		&ProductScoreChatMessage{},
 	)
 	if err != nil {
 		return err
@@ -294,7 +302,125 @@ func migrateDB() error {
 			return err
 		}
 	}
+	if err := BackfillMissingProductScoreConversations(); err != nil {
+		return err
+	}
 	return nil
+}
+
+func migrateProductScoreSQLiteDecimalTables() error {
+	if !common.UsingSQLite {
+		return nil
+	}
+	tables := []struct {
+		name    string
+		model   any
+		columns []string
+	}{
+		{
+			name:  "product_score_products",
+			model: &ProductScoreProduct{},
+			columns: []string{
+				"id", "user_id", "name", "description", "source_url", "url", "platform", "category", "brand", "target_market",
+				"price", "cost", "notes", "status", "image_url", "extra_info", "created_time", "updated_time", "deleted_at",
+			},
+		},
+		{
+			name:  "product_score_dimensions",
+			model: &ProductScoreDimension{},
+			columns: []string{
+				"id", "dimension_key", "name", "english_name", "category", "layer", "description", "question", "rubric",
+				"weight", "is_veto", "sort", "status", "created_time", "updated_time", "deleted_at",
+			},
+		},
+		{
+			name:  "product_score_reports",
+			model: &ProductScoreReport{},
+			columns: []string{
+				"id", "product_id", "user_id", "engine", "model", "score_model", "total_score", "weighted_score",
+				"grade", "verdict", "summary", "short_summary", "layer_scores", "profit_model", "machine_result", "dimension_scores", "report_markdown", "raw_response", "created_time", "updated_time", "deleted_at",
+			},
+		},
+		{
+			name:  "product_score_inputs",
+			model: &ProductScoreInput{},
+			columns: []string{
+				"id", "product_id", "user_id", "data", "source_statuses", "missing_required_fields", "ai_draft_markdown", "status", "created_time", "updated_time", "deleted_at",
+			},
+		},
+		{
+			name:  "product_score_chat_messages",
+			model: &ProductScoreChatMessage{},
+			columns: []string{
+				"id", "product_id", "user_id", "product_conversation_id", "role", "content", "metadata", "created_time", "updated_time", "deleted_at",
+			},
+		},
+	}
+	for _, table := range tables {
+		var ddl string
+		if err := DB.Raw("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", table.name).Scan(&ddl).Error; err != nil {
+			return err
+		}
+		if ddl == "" || !strings.Contains(strings.ToLower(ddl), "decimal(") {
+			continue
+		}
+		common.SysLog(fmt.Sprintf("migrating SQLite ProductScore table %s away from decimal precision columns", table.name))
+		if err := migrateProductScoreSQLiteDecimalTable(table.name, table.model, table.columns); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func migrateProductScoreSQLiteDecimalTable(tableName string, model any, columns []string) error {
+	legacyTable := tableName + "_legacy_decimal"
+	quotedTable := quoteSQLiteIdentifier(tableName)
+	quotedLegacyTable := quoteSQLiteIdentifier(legacyTable)
+	columnList := quoteSQLiteIdentifiers(columns)
+
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("DROP TABLE IF EXISTS " + quotedLegacyTable).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec("ALTER TABLE " + quotedTable + " RENAME TO " + quotedLegacyTable).Error; err != nil {
+			return err
+		}
+
+		var indexes []struct {
+			Name string `gorm:"column:name"`
+		}
+		if err := tx.Raw("PRAGMA index_list(" + quotedLegacyTable + ")").Scan(&indexes).Error; err != nil {
+			return err
+		}
+		for _, index := range indexes {
+			if strings.HasPrefix(index.Name, "sqlite_autoindex") {
+				continue
+			}
+			if err := tx.Exec("DROP INDEX IF EXISTS " + quoteSQLiteIdentifier(index.Name)).Error; err != nil {
+				return err
+			}
+		}
+
+		if err := tx.AutoMigrate(model); err != nil {
+			return err
+		}
+		if err := tx.Exec("INSERT INTO " + quotedTable + " (" + columnList + ") SELECT " + columnList + " FROM " + quotedLegacyTable).Error; err != nil {
+			return err
+		}
+		return tx.Exec("DROP TABLE " + quotedLegacyTable).Error
+	})
+}
+
+func quoteSQLiteIdentifiers(names []string) string {
+	quoted := make([]string, 0, len(names))
+	for _, name := range names {
+		quoted = append(quoted, quoteSQLiteIdentifier(name))
+	}
+	return strings.Join(quoted, ",")
+}
+
+func quoteSQLiteIdentifier(name string) string {
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }
 
 func migrateDBFast() error {
@@ -330,6 +456,11 @@ func migrateDBFast() error {
 		{&CustomOAuthProvider{}, "CustomOAuthProvider"},
 		{&UserOAuthBinding{}, "UserOAuthBinding"},
 		{&PerfMetric{}, "PerfMetric"},
+		{&ProductScoreProduct{}, "ProductScoreProduct"},
+		{&ProductScoreInput{}, "ProductScoreInput"},
+		{&ProductScoreDimension{}, "ProductScoreDimension"},
+		{&ProductScoreReport{}, "ProductScoreReport"},
+		{&ProductScoreChatMessage{}, "ProductScoreChatMessage"},
 	}
 	// 动态计算migration数量，确保errChan缓冲区足够大
 	errChan := make(chan error, len(migrations))
@@ -362,6 +493,9 @@ func migrateDBFast() error {
 		if err := DB.AutoMigrate(&SubscriptionPlan{}); err != nil {
 			return err
 		}
+	}
+	if err := BackfillMissingProductScoreConversations(); err != nil {
+		return err
 	}
 	common.SysLog("database migrated")
 	return nil
